@@ -867,9 +867,18 @@ pub fn TextView(props: TextViewProps, cx: Scope<TextViewEvent>) -> impl IntoElem
         found: found.clone(),
         blocks: blocks.clone(),
     });
-    let text_menu = context_menu(props.context_menu, None, cx, TextViewLinks::Report);
+    let has_link_menu = computed(move || props.context_menu.with(|items| !items.is_empty()));
+    let has_text_menu = computed(move || {
+        props
+            .context_menu
+            .with(|items| items.iter().any(|item| !item.of_link()))
+    });
     dynamic(move || {
         parsed.track_source();
+        let _ = has_link_menu.get();
+        let text_menu = has_text_menu
+            .get()
+            .then(|| context_menu_handler(props.context_menu, None, cx, TextViewLinks::Report));
         // User choices belong to the source, not to a recycled list cell.
         // Signals and event owners are still made under each logical row.
         let choices = BlockChoices::new(source_document);
@@ -1560,7 +1569,12 @@ impl Cx {
         {
             return None;
         }
-        context_menu(self.props.context_menu, url, self.scope, self.links)
+        Some(context_menu_handler(
+            self.props.context_menu,
+            url,
+            self.scope,
+            self.links,
+        ))
     }
 
     fn mark_press(&self, id: SharedString) -> impl Fn(&PressEvent) + Clone + 'static {
@@ -4416,20 +4430,13 @@ fn has_link_url(url: &str) -> bool {
 /// item; outside links, all but the link's. None when that is nothing, so
 /// the platform's own menu shows. Items are read untracked at click time so
 /// reactive label or selection changes never re-render the document.
-fn context_menu(
+fn context_menu_handler(
     items_prop: Prop<Vec<TextViewMenuItem>>,
     url: Option<SharedString>,
     scope: Scope<TextViewEvent>,
     links: TextViewLinks,
-) -> Option<impl Fn(&ContextMenuEvent) + Clone + 'static> {
-    let has_any = items_prop
-        .get_untracked()
-        .iter()
-        .any(|item| url.is_some() || !item.of_link());
-    if !has_any {
-        return None;
-    }
-    Some(move |e: &ContextMenuEvent| {
+) -> impl Fn(&ContextMenuEvent) + Clone + 'static {
+    move |e: &ContextMenuEvent| {
         let items: Vec<TextViewMenuItem> = items_prop
             .get_untracked()
             .into_iter()
@@ -4474,7 +4481,7 @@ fn context_menu(
             })
             .collect();
         drop(popup_menu_at(menu, e.page_position));
-    })
+    }
 }
 
 /// A link's URL and title, borrowed from its document.

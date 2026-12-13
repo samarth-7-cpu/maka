@@ -4161,6 +4161,60 @@ fn link_context_menu_handles_nested_formatting_link_only_items_and_ignores_blank
 }
 
 #[component]
+fn DynamicContextMenuToggle() -> impl IntoElement {
+    let outer_hits = signal(0u32);
+    let mode = signal(0u8);
+    let menu = move || match mode.get() {
+        0 => vec![TextViewMenuItem::new(TextViewMenuItem::COPY_LINK)],
+        1 => Vec::new(),
+        _ => vec![TextViewMenuItem::new("custom").with_label("Custom").link_only()],
+    };
+    view()
+        .child(
+            view()
+                .on_context_menu(move |_: &ContextMenuEvent| outer_hits.update(|n| *n += 1))
+                .child(
+                    text_view()
+                        .markdown("See [the guide](https://example.com/guide).")
+                        .context_menu(menu),
+                ),
+        )
+        .child(
+            view()
+                .on_press(move |_: &PressEvent| mode.set(1))
+                .child(text("clear menu")),
+        )
+        .child(
+            view()
+                .on_press(move |_: &PressEvent| mode.set(2))
+                .child(text("restore menu")),
+        )
+        .child(text(move || {
+            format!("Mode: {} Outer: {}", mode.get(), outer_hits.get())
+        }))
+}
+
+#[test]
+fn context_menu_toggles_reactively_between_empty_and_non_empty() {
+    let mut app = desktop::<DynamicContextMenuToggle>();
+    app.wait_for("the guide").unwrap();
+
+    app.right_click("the guide").unwrap();
+    assert_eq!(labels(&app), ["Copy Link"]);
+    app.press("clear menu").unwrap();
+    app.wait_for("Mode: 1 Outer: 0").unwrap();
+
+    app.right_click("the guide").unwrap();
+    assert!(app.menu().is_none());
+    app.wait_for("Mode: 1 Outer: 1").unwrap();
+
+    app.press("restore menu").unwrap();
+    app.wait_for("Mode: 2 Outer: 1").unwrap();
+    app.right_click("the guide").unwrap();
+    assert_eq!(labels(&app), ["Custom"]);
+}
+
+#[component]
 fn DeferredMixedList() -> impl IntoElement {
     let markdown = (0..350)
         .map(|i| {
