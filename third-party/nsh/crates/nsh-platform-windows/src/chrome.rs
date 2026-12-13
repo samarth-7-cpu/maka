@@ -4203,6 +4203,7 @@ mod tests {
         tray.menu = vec![MenuItem::Action(MenuAction {
             id: 1,
             label: "Open".into(),
+            subtitle: None,
             shortcut: None,
             enabled: true,
             checked: None,
