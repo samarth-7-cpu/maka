@@ -4015,6 +4015,7 @@ class Player {
     this.dropValue(el);
     this.contentChanged(el);
     if (el._video) {
+      this.cancelFrameCapture(el);
       this.leftPlaying?.delete(el);
       // A removed media element keeps playing until it is collected.
       clearInterval(el._progressTimer);
@@ -9760,6 +9761,7 @@ class Player {
     const toggled = url !== el._src || paused !== el._paused;
     el._paused = paused;
     if (url !== el._src) {
+      this.cancelFrameCapture(el, "video source changed before frame capture completed");
       el._src = url;
       if (url) video.src = url;
       else {
@@ -9811,6 +9813,10 @@ class Player {
   }
 
   /** `<Video>`'s events from the media element's. */
+  cancelFrameCapture(el, error = null) {
+    el?._frameCapture?.cancel(error);
+  }
+
   wireVideo(el, video) {
     const emit = (name, payload) => el._events.has(name) && this.event(el._id, name, payload);
     // JSON has no Infinity: a live stream's duration is one.
@@ -10004,6 +10010,7 @@ class Player {
       case "seek": {
         const video = el?._video;
         if (!video) break;
+        this.cancelFrameCapture(el, "video seeked before frame capture completed");
         const ended = video.ended;
         video.currentTime = args[0];
         // The browser paused it at its end: one the app has not paused
@@ -10042,13 +10049,43 @@ class Player {
             this.event(id, "onFrameCapture", { request, error: err instanceof Error ? err.message : String(err) });
           }
         };
-        if (targetTime !== null && Math.abs((video.currentTime || 0) - targetTime) > 0.05) {
-          const onSeeked = () => {
-            video.removeEventListener("seeked", onSeeked);
-            drawNow();
+        const needsSeek = targetTime !== null
+          && (Boolean(video.seeking) || Boolean(el._frameCapture) || Math.abs((video.currentTime || 0) - targetTime) > 0.05);
+        if (needsSeek) {
+          this.cancelFrameCapture(el, "superseded by a newer captureFrame request");
+          const capture = { request, cleanup() {} };
+          const finish = (cb) => {
+            if (el._frameCapture !== capture) return;
+            el._frameCapture = null;
+            capture.cleanup();
+            cb();
           };
-          video.addEventListener("seeked", onSeeked, { once: true });
-          video.currentTime = targetTime;
+          const onSeeked = () => finish(drawNow);
+          const onFailed = () => finish(() => {
+            this.event(id, "onFrameCapture", { request, error: "failed to seek video for frame capture" });
+          });
+          capture.cleanup = () => {
+            video.removeEventListener("seeked", onSeeked);
+            video.removeEventListener("error", onFailed);
+            video.removeEventListener("abort", onFailed);
+            video.removeEventListener("emptied", onFailed);
+          };
+          capture.cancel = (error) => {
+            if (el._frameCapture !== capture) return;
+            el._frameCapture = null;
+            capture.cleanup();
+            if (error) this.event(id, "onFrameCapture", { request, error });
+          };
+          el._frameCapture = capture;
+          video.addEventListener("seeked", onSeeked);
+          video.addEventListener("error", onFailed);
+          video.addEventListener("abort", onFailed);
+          video.addEventListener("emptied", onFailed);
+          try {
+            video.currentTime = targetTime;
+          } catch (err) {
+            capture.cancel(err instanceof Error ? err.message : String(err));
+          }
         } else {
           drawNow();
         }

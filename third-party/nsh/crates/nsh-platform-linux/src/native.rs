@@ -1038,11 +1038,7 @@ impl VideoHost {
             emit_err("video player is not ready");
             return;
         };
-        if let Some(secs) = time
-            && stream.is_seekable()
-        {
-            stream.seek((secs.max(0.0) * 1e6) as i64);
-        }
+        let _ = time;
         let paintable = stream.current_image();
         let w = paintable.intrinsic_width().max(stream.intrinsic_width());
         let h = paintable.intrinsic_height().max(stream.intrinsic_height());

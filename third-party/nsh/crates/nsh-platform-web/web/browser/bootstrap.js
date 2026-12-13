@@ -4945,6 +4945,9 @@
 			set(value) {
 				send(3, idOf(this), value);
 			},
+			adjust(factor, offset) {
+				send(16, idOf(this), factor, offset);
+			},
 			stop() {
 				return rejecting(() => {
 					send(5, idOf(this));

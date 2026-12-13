@@ -85062,6 +85062,11 @@ mod lazy_rows_reading_their_position {
             }
         }
         assert_eq!(strip_width(&c, scroller), 33.0 * 20.0 + 32.0 * 4.0);
+        assert_eq!(
+            c.unparented_nodes(),
+            0,
+            "in-place placeholder replacement must decrement unparented_nodes"
+        );
         // Views elsewhere go: their keys are the next handed out.
         let extra = EXTRA.with(Cell::get).unwrap();
         {
@@ -85082,6 +85087,7 @@ mod lazy_rows_reading_their_position {
             }
         }
         assert_eq!(strip_width(&c, scroller), 34.0 * 20.0 + 33.0 * 4.0);
+        assert_eq!(c.unparented_nodes(), 0);
     }
 }
 

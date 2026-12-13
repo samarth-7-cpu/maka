@@ -4122,13 +4122,6 @@ pub(crate) fn clear_selected() {
     }
 }
 
-pub(crate) fn has_selection(surface: &crate::surface::Surface) -> bool {
-    SELECTED.with_borrow(|s| {
-        s.as_ref()
-            .is_some_and(|(key, v)| *key == surface.key() && v.attached())
-    })
-}
-
 pub(crate) fn clear_surface(surface: &crate::surface::Surface) {
     let selected = SELECTED.with_borrow(|s| {
         s.as_ref()
@@ -4367,6 +4360,14 @@ fn selected_text(view: &NshView) -> Option<String> {
     let (a, b) = view_selection(view)?.range.get()?;
     let state = view.state();
     Some(state.text.as_ref()?.text.copied_text(a..b)).filter(|t| !t.is_empty())
+}
+
+/// True when a text of `surface` has a selection, which [`key`] copies.
+pub(crate) fn has_selection(surface: &crate::surface::Surface) -> bool {
+    SELECTED.with_borrow(|s| {
+        s.as_ref()
+            .is_some_and(|(key, v)| *key == surface.key() && v.attached())
+    })
 }
 
 /// Keys for the text selection (Ctrl+C, Ctrl+A, Escape); true when

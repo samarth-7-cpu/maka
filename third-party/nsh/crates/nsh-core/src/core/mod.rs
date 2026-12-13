@@ -9947,6 +9947,7 @@ impl<M: TextEngine> Core<M> {
         self.cull_epoch += 1;
         self.nodes[parent as usize].children[pos] = new_key;
         self.nodes[new_key as usize].parent = parent;
+        self.unparented_nodes -= 1;
         // The placeholder's key is freed below: what the parent settled of
         // its children's positions names the row now.
         self.child_replaced_in_place(parent, old_key, new_key);

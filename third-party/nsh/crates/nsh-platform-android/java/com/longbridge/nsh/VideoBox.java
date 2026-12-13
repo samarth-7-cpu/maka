@@ -222,9 +222,6 @@ final class VideoBox extends WidgetBox implements TextureView.SurfaceTextureList
 
     void captureFrame(String request, float seconds) {
         String req = request == null ? "" : request;
-        if (seconds >= 0f && player != null && prepared) {
-            player.seekTo((long) (seconds * 1000), MediaPlayer.SEEK_CLOSEST);
-        }
         Bitmap frame = texture.getBitmap();
         if (frame == null) {
             mounter.eventMap(id, Native.FRAME_CAPTURE, new String[] {"request", "error"},

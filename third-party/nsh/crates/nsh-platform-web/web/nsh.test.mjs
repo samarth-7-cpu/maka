@@ -10305,6 +10305,101 @@ test("a live video loads and reports progress with a zero duration", () => {
   assert.deepEqual(sent.map(([, payload]) => payload.duration), [0, 0]);
 });
 
+test("captureFrame supersedes concurrent timed seeks without cross-talk and cleans up on error, src change, and unmount", (t) => {
+  const { player, sent } = fakePlayer();
+  const prevDocument = globalThis.document;
+  t.after(() => {
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  });
+  let drawnTime = null;
+  globalThis.document = {
+    activeElement: null,
+    createElement(tag) {
+      assert.equal(tag, "canvas");
+      return {
+        width: 0,
+        height: 0,
+        getContext() {
+          return {
+            drawImage(video) { drawnTime = video.currentTime; },
+          };
+        },
+        toDataURL() {
+          return `data:image/png;base64,t=${drawnTime}`;
+        },
+      };
+    },
+  };
+  const makeVideo = () => Object.assign(new EventTarget(), {
+    currentTime: 0,
+    seeking: false,
+    videoWidth: 320,
+    videoHeight: 180,
+    pause() {},
+    removeAttribute() {},
+    load() {},
+  });
+
+  // 1. Concurrent timed captureFrame supersedes the first cleanly with no cross-talk.
+  const video = makeVideo();
+  const el = {
+    _id: 7,
+    _video: video,
+    _src: "https://example.test/app/a.mp4",
+    _paused: true,
+    _poster: "",
+    contains() { return false; },
+  };
+  Object.assign(player, {
+    views: new Map([[7, el]]),
+    mouseTracked: new Set(),
+    wheelTracked: new Set(),
+    detach() {},
+    screenGone() {},
+    dropComponent() {},
+    dropValue() {},
+    contentChanged() {},
+  });
+  player.op_cmd(["cmd", 7, "captureFrame", "req-1", 2.0]);
+  player.op_cmd(["cmd", 7, "captureFrame", "req-2", 5.0]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][0], "onFrameCapture");
+  assert.equal(sent[0][1].request, "req-1");
+  assert.match(sent[0][1].error, /superseded/);
+  video.dispatchEvent(new Event("seeked"));
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1], [
+    "onFrameCapture",
+    { request: "req-2", uri: "data:image/png;base64,t=5", width: 320, height: 180 },
+  ]);
+
+  // 2. Error during seek settles request and removes listeners so later seeked is ignored.
+  sent.length = 0;
+  player.op_cmd(["cmd", 7, "captureFrame", "req-err", 8.0]);
+  video.dispatchEvent(new Event("error"));
+  video.dispatchEvent(new Event("seeked"));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][1].request, "req-err");
+  assert.match(sent[0][1].error, /failed to seek/);
+
+  // 3. Changing src via op_video settles pending capture and detaches listeners.
+  sent.length = 0;
+  player.op_cmd(["cmd", 7, "captureFrame", "req-src", 1.0]);
+  player.op_video(["video", 7, "b.mp4", null, true, false, 1, 1, false, "cover", false, 250]);
+  video.dispatchEvent(new Event("seeked"));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][1].request, "req-src");
+  assert.match(sent[0][1].error, /source changed/);
+
+  // 4. Unmounting via op_d removes listeners cleanly so later seeked does not fire.
+  sent.length = 0;
+  player.op_cmd(["cmd", 7, "captureFrame", "req-unmount", 9.0]);
+  player.op_d(["d", 7]);
+  video.dispatchEvent(new Event("seeked"));
+  assert.equal(sent.length, 0);
+});
+
 test("a Tab that Android sends as 229 still stays in the overlay", () => {
   const { player } = keyPlayer();
   keyFocus(player);

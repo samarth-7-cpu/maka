@@ -1403,8 +1403,7 @@ define_class!(
                     // monitor reports a key it already saw this way once
                     // ([`crate::keyboard`]).
                     let handled = crate::keyboard::key_down(&surface, event)
-                        || crate::input::key(&surface, event, true)
-;
+                        || crate::input::key(&surface, event, true);
                     // Keys scroll too.
                     surface.revisit_if_moved();
                     handled

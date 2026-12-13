@@ -1030,7 +1030,7 @@ pub(crate) fn accessibility_described_by<I: HostInput>(
     ))
 }
 
-/// `tooltip`: a string, an element (a node JS made), or nothing.
+/// `tooltip`: an element (a node JS made), or nothing.
 pub(crate) fn tooltip<I: HostInput>(input: &I, _: &mut HostCx) -> Option<Prop> {
     let content = input
         .node()

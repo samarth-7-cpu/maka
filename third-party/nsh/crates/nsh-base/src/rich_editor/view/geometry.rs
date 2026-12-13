@@ -133,7 +133,6 @@ pub(crate) struct TextGeo {
     /// The text engine's final layout of it (`Text::on_text_layout`),
     /// answering hit testing, caret edges and range boxes directly.
     pub(crate) geometry: Option<TextGeometry>,
-    pub(crate) laid_len: Option<u32>,
 }
 
 /// The geometry of a rendered document.

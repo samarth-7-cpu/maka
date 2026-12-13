@@ -3116,9 +3116,7 @@ struct Driver<M: TextEngine + 'static> {
     /// True when the sandbox enforces hard memory or node quotas: retain
     /// post-commit idle GC so cycles cannot exhaust tight limits.
     has_quota: bool,
-    /// When the performance monitor last read what the app holds
-    /// ([`PERF_MEMORY_INTERVAL`]).
-    last_memory: Instant,
+
     /// When a message or a due timer last gave the engine work
     /// ([`IDLE_GC_QUIET`]).
     last_active: Instant,
@@ -3397,6 +3395,7 @@ impl<M: TextEngine + 'static> Driver<M> {
         // and the link that launched the app, which its first `url()` reads
         // (the core keeps it for the first `open` listener too).
         let mut early = Vec::new();
+        let mut early_events_handled = 0u64;
         let mut displays: Arc<[nsh_core::desktop::Display]> = Arc::from(Vec::new());
         while let Ok(message) = rx.try_recv() {
             match message {
@@ -3412,6 +3411,7 @@ impl<M: TextEngine + 'static> Driver<M> {
                 }
                 Message::Event(nsh_core::ROOT_ID, EventKind::UrlScheme, payload) => {
                     core.component_event(nsh_core::ROOT_ID, EventKind::UrlScheme, &payload);
+                    early_events_handled += 1;
                 }
                 message => early.push(message),
             }
@@ -3450,7 +3450,7 @@ impl<M: TextEngine + 'static> Driver<M> {
                 shown: config.environment.window_state,
                 ..WindowStateReport::default()
             },
-            events_handled: 0,
+            events_handled: early_events_handled,
             events_reported: 0,
             pinned: config.pinned,
             environment: config.environment,
@@ -3497,7 +3497,6 @@ impl<M: TextEngine + 'static> Driver<M> {
             last_gc_unparented_seq: 0,
             last_gc_net_hops: 0,
             has_quota: config.limits.memory_bytes > 0 || config.limits.max_nodes < usize::MAX,
-            last_memory: Instant::now(),
             last_active: Instant::now(),
             last_display_frame: None,
             posts: posts.clone(),
@@ -3670,9 +3669,8 @@ impl<M: TextEngine + 'static> Driver<M> {
             return;
         }
         self.state.perf_stats_at = Some(now + PERF_STATS_INTERVAL);
-        if now >= self.last_memory + PERF_MEMORY_INTERVAL {
-            self.read_memory();
-        }
+        self.state
+            .maybe_record_memory_sample(self.script.as_ref(), false);
         let Some(stats) = self.state.perf.as_ref().map(|m| m.snapshot().stats()) else {
             return;
         };
@@ -4244,24 +4242,7 @@ impl<M: TextEngine + 'static> Driver<M> {
         } else {
             (effective * 4).min(IDLE_GC_MAX_BACKOFF)
         };
-        self.read_memory();
-        self.state.nodes_changed_since_gc = false;
-    }
-
-    /// What the app holds, for the performance monitor (a walk of the JS
-    /// heap); nothing without one.
-    fn read_memory(&mut self) {
-        let (Some(script), Some(monitor)) = (&self.script, &self.state.perf) else {
-            return;
-        };
-        let (js_heap, js_objects) = script.heap_usage();
-        monitor.set_memory(perf::MemorySample {
-            js_heap,
-            js_objects,
-            nodes: self.state.core.node_count() as u64,
-            node_ids: self.state.core.node_id_room() as u64,
-        });
-        self.last_memory = Instant::now();
+        self.state.record_memory_sample(self.script.as_ref());
     }
 
     fn check_stopped(&mut self) {
@@ -5507,7 +5488,7 @@ impl<M: TextEngine> State<M> {
         let due = force
             || self
                 .perf_memory_at
-                .is_none_or(|at| at.elapsed() >= IDLE_GC_INTERVAL);
+                .is_none_or(|at| at.elapsed() >= PERF_MEMORY_INTERVAL);
         if due {
             self.record_memory_sample(script);
         }

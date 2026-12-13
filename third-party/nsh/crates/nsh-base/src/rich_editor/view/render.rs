@@ -3155,7 +3155,6 @@ impl Rv {
             };
             text.lines = lines;
             text.geometry = Some(geometry);
-            text.laid_len = Some(text.map.len);
         }
         self.refresh_block_selection_rects(id);
         self.layout_rev.update(|r| *r += 1);
