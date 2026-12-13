@@ -2893,7 +2893,6 @@ fn delete_forward_in(input: &InputState) {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
