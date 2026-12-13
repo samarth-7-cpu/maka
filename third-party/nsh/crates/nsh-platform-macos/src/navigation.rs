@@ -1888,7 +1888,6 @@ pub(crate) fn present(surface: &Rc<Surface>, view: &NshView) {
     {
         crate::text_input::to_root(&window, surface);
     }
-
 }
 
 /// Modal `id` is shown in a window of its own (`Window.open`) instead:

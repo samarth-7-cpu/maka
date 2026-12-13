@@ -42,9 +42,9 @@ use markdown::{
 };
 
 pub(crate) use self::incremental::Incremental;
+pub use self::incremental::MarkdownStream;
 #[cfg(test)]
 pub(crate) use self::incremental::{Parsed, SharedBlock};
-pub use self::incremental::MarkdownStream;
 use self::{container::Segment, mapped::Source, offsets::Inserted};
 use super::{
     Parser,

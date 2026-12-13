@@ -561,8 +561,9 @@ impl TextViewApi {
                     .find_map(|(i, _)| found.get(&(i as u32)).copied())
             });
             let target = held.or_else(|| {
-                let block = document
-                    .with_untracked(|d| super::search::block_at_blocks(&d.document.blocks, range.start))?;
+                let block = document.with_untracked(|d| {
+                    super::search::block_at_blocks(&d.document.blocks, range.start)
+                })?;
                 blocks.borrow().get(&block).copied()
             });
             if let Some(target) = target {
@@ -1775,7 +1776,9 @@ impl Cx {
                             start,
                             loose,
                             items,
-                        } if b.tasks() == 0 && !items.is_empty() => Some((*ordered, *start, *loose)),
+                        } if b.tasks() == 0 && !items.is_empty() => {
+                            Some((*ordered, *start, *loose))
+                        }
                         _ => None,
                     })
                 });
@@ -2228,15 +2231,16 @@ impl Cx {
                         loose,
                         items,
                     } => {
-                        let nested = item_cx.list_column(*ordered).children(
-                            item_cx.list_static_rows(
-                                (*ordered, *start, *loose),
-                                items,
-                                &child_key,
-                                child_last,
-                                0..items.len(),
-                            ),
-                        );
+                        let nested =
+                            item_cx
+                                .list_column(*ordered)
+                                .children(item_cx.list_static_rows(
+                                    (*ordered, *start, *loose),
+                                    items,
+                                    &child_key,
+                                    child_last,
+                                    0..items.len(),
+                                ));
                         container = container.child(nested);
                     }
                     _ => unreachable!(),
@@ -3567,9 +3571,7 @@ impl Cx {
                 let Block::Table(table) = b else {
                     return Vec::new();
                 };
-                cache
-                    .borrow_mut()
-                    .update(table, columns, has_caret && last)
+                cache.borrow_mut().update(table, columns, has_caret && last)
             })
         });
         let floors = computed(move || {

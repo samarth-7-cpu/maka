@@ -1030,9 +1030,7 @@ fn run_on_this_thread(
             // built for: an export of `nsh:rt` this runner does not have).
             let title = options.title.clone();
             view.surface().set_load_failed(Box::new(move |message| {
-                fatal_error(&format!(
-                    "{title} could not start.\n\n{message}"
-                ));
+                fatal_error(&format!("{title} could not start.\n\n{message}"));
                 // SAFETY: a plain call on this, the UI thread.
                 unsafe { PostQuitMessage(1) };
             }));

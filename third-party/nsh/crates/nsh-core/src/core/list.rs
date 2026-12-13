@@ -2056,8 +2056,6 @@ impl ListState {
         (slot.ready() == Some(i)).then_some(slot.cell)
     }
 
-
-
     // --- Geometry ----------------------------------------------------------
 
     fn effective(&self, i: u32) -> f32 {
