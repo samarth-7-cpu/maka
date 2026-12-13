@@ -551,7 +551,6 @@ pub(crate) type PlaceFn = Rc<dyn Fn(Child, Position) -> AnyElement>;
 pub struct Position {
     index: super::reactive::Node,
     count: super::reactive::Node,
-    bound: Option<super::reactive::Node>,
     /// The memo that writes the index and the count as the rows change (a
     /// keyed or bound list's): run before they are read, so a computation
     /// reading the rows' data and the position in the same change reads
@@ -566,31 +565,17 @@ impl Position {
         Self {
             index,
             count,
-            bound: None,
             rows: None,
         }
     }
 
-    pub(crate) fn bound(
+    /// [`Self::of`], synchronized with the list's row memo `rows`.
+    pub(crate) fn of_rows(
         index: super::reactive::Node,
         count: super::reactive::Node,
-        bound: super::reactive::Node,
         rows: Option<super::reactive::Node>,
     ) -> Self {
-        Self {
-            index,
-            count,
-            bound: Some(bound),
-            rows,
-        }
-    }
-
-    /// Whether the list currently assigns a row to this cell (tracked).
-    /// A recycled cell can retain its contents while awaiting another row.
-    #[track_caller]
-    pub fn is_bound(&self) -> bool {
-        self.bound
-            .is_none_or(|bound| bound.with("a position's binding", |bound: &bool| *bound))
+        Self { index, count, rows }
     }
 
     /// A position that does not change (signals of the current owner).

@@ -102,15 +102,8 @@ type CellRows = Rc<RefCell<CellRowMap>>;
 
 /// The index, owner, and (for [`virtual_list::ListKeys::At`]) last hashed key
 /// of one live cell part of a view's list.
-/// A recycled cell can keep its contents after the row it showed went.
-#[derive(Clone, Copy)]
-struct CellPosition {
-    index: crate::element::Signal<usize>,
-    bound: crate::element::Signal<bool>,
-}
-
 struct CellRow {
-    index: CellPosition,
+    index: crate::element::Signal<usize>,
     owner: crate::element::Owner,
     key: std::cell::Cell<Option<u64>>,
 }
@@ -510,7 +503,7 @@ pub(super) struct Instance {
     cell_owner: Option<crate::element::Owner>,
     /// ... and the index its content reads (its [`Position`]): a cell
     /// that shows another row sets it instead of being built again.
-    cell_position: Option<CellPosition>,
+    row_index: Option<crate::element::Signal<usize>>,
     /// Lazy children a view passes: whether it places them, which what
     /// passes them reads.
     lazy_wanted: Option<crate::element::Signal<bool>>,
@@ -751,7 +744,7 @@ impl Instance {
             js_kids: None,
             js_kids_dirty: false,
             cell_owner: None,
-            cell_position: None,
+            row_index: None,
             lazy_wanted: None,
             children_owner: None,
             joined: false,
@@ -2738,7 +2731,7 @@ impl<M: TextEngine> Core<M> {
                         .collect();
                     for cell in cells {
                         let binds = self.components.instances.get(&cell).is_some_and(|inst| {
-                            inst.cell_position.is_some()
+                            inst.row_index.is_some()
                                 && inst.cell_owner.is_some_and(|o| o.is_live())
                         });
                         if !binds {
@@ -2759,11 +2752,10 @@ impl<M: TextEngine> Core<M> {
                     && *current != index as usize
                 {
                     *current = index as usize;
-                    match inst.cell_position {
+                    match inst.row_index {
                         // A view's wrapper keeps its content.
                         Some(row) if inst.cell_owner.is_some_and(|o| o.is_live()) => {
-                            row.index.set(index as usize);
-                            row.bound.set(true);
+                            row.set(index as usize);
                         }
                         _ => self.components.mark(id),
                     }
@@ -3954,9 +3946,9 @@ impl<M: TextEngine> Core<M> {
                 // The wrapper is the placing component's.
                 let parent = self.list_component_owner(list);
                 let el = self.build_cell(parent, inst, build);
-                inst.cell_position = made.take();
+                inst.row_index = made.take();
                 if let (Some(list), Some(index_sig), Some(owner)) =
-                    (list, inst.cell_position, inst.cell_owner)
+                    (list, inst.row_index, inst.cell_owner)
                     && let Some(state) = self.components.virtual_lists.get(&list)
                 {
                     let key = state
@@ -4012,7 +4004,7 @@ impl<M: TextEngine> Core<M> {
                         if let Some(owner) = inst.cell_owner.take() {
                             owner.dispose();
                         }
-                        inst.cell_position = None;
+                        inst.row_index = None;
                         ElNode::empty_view()
                     }
                     Some((count, row, separator, rows, scope, moves, key_at)) => {
@@ -4041,9 +4033,9 @@ impl<M: TextEngine> Core<M> {
                         // the cell's parent.
                         let parent = scope.unwrap_or_else(|| self.list_component_owner(Some(list)));
                         let el = self.build_cell(parent, inst, build);
-                        inst.cell_position = made.take();
+                        inst.row_index = made.take();
                         if let (Some(index_sig), Some(owner)) =
-                            (inst.cell_position, inst.cell_owner)
+                            (inst.row_index, inst.cell_owner)
                         {
                             let key = key_at
                                 .as_ref()
@@ -7115,8 +7107,8 @@ impl<M: TextEngine> Core<M> {
                     if remake {
                         // The content owner can die while the slot still has a row.
                         *index = slots[slot].requested.map_or(usize::MAX, |i| i as usize);
-                    } else if let Some(position) = inst.cell_position {
-                        *index = position.index.get_untracked();
+                    } else if let Some(row) = inst.row_index {
+                        *index = row.get_untracked();
                     }
                 }
                 if remake && !inst.dirty {
@@ -7188,11 +7180,10 @@ impl<M: TextEngine> Core<M> {
                         }
                         // A view's cell keeps its content: what reads its
                         // position follows.
-                        if let Some(row) = inst.cell_position
+                        if let Some(row) = inst.row_index
                             && inst.cell_owner.is_some_and(|o| o.is_live())
                         {
-                            row.index.set(index);
-                            row.bound.set(true);
+                            row.set(index);
                             if let Some(key_at) = &key_at
                                 && index < count
                                 && let Some(cell_row) = rows.borrow().get(&part)
@@ -10321,7 +10312,7 @@ fn diff_indexed_live(
         .values()
         .filter(|row| row.owner.is_live())
         .filter_map(|row| {
-            let idx = row.index.index.get_untracked() as u32;
+            let idx = row.index.get_untracked() as u32;
             (idx < old_count).then(|| Some((idx, row.key.get()?)))?
         })
         .collect();
@@ -10463,7 +10454,7 @@ fn move_rows(
     // The new index of each cell's row, `None` for a row that went.
     let olds: Vec<u32> = parts
         .iter()
-        .map(|&(_, index, _)| index.index.get_untracked() as u32)
+        .map(|&(_, index, _)| index.get_untracked() as u32)
         .collect();
     // One pass over the diff's runs for all the cells, not one per cell.
     let news = diff.map(|d| d.new_indices_of(&olds));
@@ -10471,7 +10462,7 @@ fn move_rows(
         .iter()
         .enumerate()
         .map(|(n, &(id, index, owner))| {
-            let i = index.index.get_untracked();
+            let i = index.get_untracked();
             let to = match &news {
                 Some(news) => news[n].map(|to| to as usize),
                 None => Some(i),
@@ -10491,9 +10482,6 @@ fn move_rows(
             gone.push(id);
             continue;
         }
-        if to.is_none() {
-            index.bound.set(false);
-        }
         let to = match to {
             Some(to) => Some(to),
             // The row went: the cell reads the row now at its index, if
@@ -10502,7 +10490,7 @@ fn move_rows(
         };
         match to {
             Some(to) if to < count as usize => {
-                index.index.set(to);
+                index.set(to);
                 if key_at.is_some() {
                     kept_indices.push((id, to));
                 }
@@ -10535,14 +10523,13 @@ fn row_position(
     count: usize,
     count_signal: Option<crate::element::Signal<usize>>,
     moves: Option<crate::element::reactive::Node>,
-    made: &std::cell::Cell<Option<CellPosition>>,
+    made: &std::cell::Cell<Option<crate::element::Signal<usize>>>,
 ) -> Position {
     match count_signal {
         Some(count) => {
             let index = crate::element::signal(index);
-            let bound = crate::element::signal(true);
-            made.set(Some(CellPosition { index, bound }));
-            Position::bound(index.node(), count.node(), bound.node(), moves)
+            made.set(Some(index));
+            Position::of_rows(index.node(), count.node(), moves)
         }
         None => Position::fixed(index, count),
     }

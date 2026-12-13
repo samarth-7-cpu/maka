@@ -2186,9 +2186,27 @@ impl Rv {
                 .map(|p| (p, Affinity::Downstream, None)),
             Unit::LineEdge => {
                 let head = if sel.as_text().is_none() {
-                    match doc.resolve(head) {
-                        Ok(pos) => Selection::near(&pos, -m.dir).head(),
-                        Err(_) => return,
+                    let (edge, bias) = if m.extend {
+                        (head, -m.dir)
+                    } else if sel.is_all() {
+                        if m.dir < 0 {
+                            (sel.from(), 1)
+                        } else {
+                            (sel.to(), -1)
+                        }
+                    } else if m.dir < 0 {
+                        (sel.from(), -1)
+                    } else {
+                        (sel.to(), 1)
+                    };
+                    let Ok(pos) = doc.resolve(edge) else {
+                        return;
+                    };
+                    match Selection::find_from(&pos, bias, true)
+                        .or_else(|| Selection::find_from(&pos, -bias, true))
+                    {
+                        Some(text_sel) => text_sel.head(),
+                        None => return,
                     }
                 } else {
                     head
